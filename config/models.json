@@ -3,8 +3,13 @@
   "providers": {
     "ollama": {
       "base_url": "http://localhost:11434",
-      "timeout_seconds": 60.0
+      "timeout_seconds": 120.0
     }
+  },
+  "task_routing": {
+    "code": "qwen3:8b",
+    "document": "gemma3:latest",
+    "general": "gemma3:latest"
   },
   "models": {
     "gemma3:latest": {
