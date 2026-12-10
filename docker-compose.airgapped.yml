@@ -1,0 +1,19 @@
+# Air-gapped override: attaches both services exclusively to an `internal: true`
+# bridge network with zero outbound internet routing and removes published host ports.
+# Verify from inside the `api` container via `docker compose exec`:
+#   docker compose -f docker-compose.yml -f docker-compose.airgapped.yml exec api python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health').read().decode())"
+
+services:
+  ollama:
+    networks: !reset
+      - sovereign_airgapped
+
+  api:
+    ports: !reset []
+    networks: !reset
+      - sovereign_airgapped
+
+networks:
+  sovereign_airgapped:
+    driver: bridge
+    internal: true
