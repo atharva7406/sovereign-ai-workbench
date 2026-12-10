@@ -1,0 +1,177 @@
+"""FastAPI server for Sovereign AI Workbench."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from pathlib import Path
+from typing import List, Optional
+
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from pydantic import BaseModel
+
+from sovereign_workbench.auth.jwt_auth import (
+    AuthenticatedUser,
+    authenticate_user,
+    create_access_token,
+    get_current_user,
+)
+from sovereign_workbench.models.base import ModelAdapter
+from sovereign_workbench.models.config import ModelsConfig
+from sovereign_workbench.models.ollama import OllamaAdapter
+from sovereign_workbench.models.types import (
+    ChatMessage,
+    ModelResponseError,
+    ModelServiceUnavailableError,
+    ModelTimeoutError,
+)
+from sovereign_workbench.router.task_router import TaskRouter
+
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[3] / "config" / "models.json"
+
+
+class HealthResponse(BaseModel):
+    status: str
+    provider: str
+    models: List[str]
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    role: str
+
+
+class ChatRequest(BaseModel):
+    prompt: str
+    task_hint: Optional[str] = None
+
+
+class ChatResponse(BaseModel):
+    response: str
+    model_used: str
+    task_type: str
+    routing_reason: str
+    user_role: str
+
+
+def _get_max_concurrent_calls() -> int:
+    raw = os.environ.get("MAX_CONCURRENT_LLM_CALLS", "2").strip()
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"MAX_CONCURRENT_LLM_CALLS must be an integer, got '{raw}'.") from exc
+    if value < 1:
+        raise ValueError(f"MAX_CONCURRENT_LLM_CALLS must be >= 1, got {value}.")
+    return value
+
+
+def create_app(
+    config: Optional[ModelsConfig] = None,
+    adapter: Optional[ModelAdapter] = None,
+) -> FastAPI:
+    """Create and configure the FastAPI application instance."""
+    if config is None:
+        cfg_path = Path(os.environ.get("MODELS_CONFIG_PATH") or DEFAULT_CONFIG_PATH)
+        loaded_config = ModelsConfig.from_file(cfg_path)
+    else:
+        loaded_config = config
+
+    if adapter is None:
+        ollama_cfg = loaded_config.providers.get("ollama")
+        base_url = ollama_cfg.base_url if ollama_cfg else "http://localhost:11434"
+        timeout = ollama_cfg.timeout_seconds if ollama_cfg else 120.0
+        model_adapter: ModelAdapter = OllamaAdapter(base_url=base_url, default_timeout=timeout)
+    else:
+        model_adapter = adapter
+
+    router = TaskRouter(loaded_config)
+    semaphore = asyncio.Semaphore(_get_max_concurrent_calls())
+
+    application = FastAPI(title="Sovereign AI Workbench", version="0.1.0")
+    application.state.config = loaded_config
+    application.state.router = router
+    application.state.adapter = model_adapter
+    application.state.llm_semaphore = semaphore
+
+    @application.get("/health", response_model=HealthResponse)
+    async def health(request: Request) -> HealthResponse:
+        cfg: ModelsConfig = request.app.state.config
+        return HealthResponse(
+            status="ok",
+            provider=cfg.default_provider,
+            models=list(cfg.models.keys()),
+        )
+
+    @application.post("/auth/login", response_model=LoginResponse)
+    async def login(payload: LoginRequest) -> LoginResponse:
+        user = authenticate_user(payload.username, payload.password)
+        if user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid username or password.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        token = create_access_token(username=user.username, role=user.role)
+        return LoginResponse(access_token=token, role=user.role)
+
+    @application.post("/chat", response_model=ChatResponse)
+    async def chat(
+        payload: ChatRequest,
+        request: Request,
+        current_user: AuthenticatedUser = Depends(get_current_user),
+    ) -> ChatResponse:
+        task_router: TaskRouter = request.app.state.router
+        active_adapter: ModelAdapter = request.app.state.adapter
+        llm_semaphore: asyncio.Semaphore = request.app.state.llm_semaphore
+
+        try:
+            decision = task_router.route(payload.prompt, task_hint=payload.task_hint)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc),
+            ) from exc
+
+        messages = [ChatMessage(role="user", content=payload.prompt)]
+
+        async with llm_semaphore:
+            try:
+                model_response = await asyncio.to_thread(
+                    active_adapter.generate,
+                    messages,
+                    decision.model_name,
+                )
+            except ModelServiceUnavailableError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=str(exc),
+                ) from exc
+            except ModelTimeoutError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                    detail=str(exc),
+                ) from exc
+            except ModelResponseError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=str(exc),
+                ) from exc
+
+        return ChatResponse(
+            response=model_response.content,
+            model_used=decision.model_name,
+            task_type=decision.task_type,
+            routing_reason=decision.reason,
+            user_role=current_user.role,
+        )
+
+    return application
+
+
+app = create_app()
