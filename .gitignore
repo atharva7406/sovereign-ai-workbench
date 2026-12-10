@@ -6,3 +6,7 @@ venv/
 .pytest_cache/
 .vscode/
 .idea/
+
+*.egg-info/
+build/
+dist/
