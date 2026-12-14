@@ -10,6 +10,7 @@ from sovereign_workbench.models.types import (
     ModelResponseError,
     ModelServiceUnavailableError,
     ModelTimeoutError,
+    ToolCall,
 )
 
 __all__ = [
@@ -17,6 +18,7 @@ __all__ = [
     "OllamaAdapter",
     "ChatMessage",
     "ModelResponse",
+    "ToolCall",
     "ModelAdapterError",
     "ModelServiceUnavailableError",
     "ModelTimeoutError",

@@ -22,6 +22,7 @@ class ModelAdapter(ABC):
         model: str,
         *,
         options: Optional[Dict[str, Any]] = None,
+        tools: Optional[Sequence[Dict[str, Any]]] = None,
         **kwargs: Any,
     ) -> ModelResponse:
         """Generate a non-streaming response for the provided chat messages.
@@ -30,6 +31,7 @@ class ModelAdapter(ABC):
             messages: A sequence of ChatMessage objects (e.g. system, user, assistant).
             model: The identifier of the model to execute.
             options: Optional inference parameters (e.g., temperature, top_p, num_ctx).
+            tools: Optional sequence of JSON-schema tool definitions.
             **kwargs: Additional provider-specific parameters.
 
         Returns:
