@@ -12,8 +12,11 @@ services:
     environment:
       - OLLAMA_BASE_URL=http://ollama:11434
       - MODELS_CONFIG_PATH=/app/config/models.json
+      - WORKSPACE_ROOT=/app/workspace
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-only-insecure-jwt-secret-change-in-production}
       - MAX_CONCURRENT_LLM_CALLS=${MAX_CONCURRENT_LLM_CALLS:-2}
+    volumes:
+      - ./workspace:/app/workspace:ro
     depends_on:
       - ollama
     restart: unless-stopped
