@@ -1,0 +1,108 @@
+"""Tool registry and Ollama-compatible schema definitions."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Dict, List
+
+from sovereign_workbench.tools.file_tools import ToolError, WorkspaceFileTools
+
+
+@dataclass(frozen=True)
+class RegisteredTool:
+    """Internal record binding a callable tool to its JSON schema."""
+
+    name: str
+    description: str
+    parameters: Dict[str, Any]
+    func: Callable[..., str]
+
+    def to_ollama_schema(self) -> Dict[str, Any]:
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": self.parameters,
+            },
+        }
+
+
+class ToolRegistry:
+    """Registry of callable local tools and their Ollama tool schemas."""
+
+    def __init__(self) -> None:
+        self._tools: Dict[str, RegisteredTool] = {}
+
+    def register(
+        self,
+        name: str,
+        description: str,
+        parameters: Dict[str, Any],
+        func: Callable[..., str],
+    ) -> None:
+        """Register a tool by name with its JSON schema and callable."""
+        self._tools[name] = RegisteredTool(
+            name=name,
+            description=description,
+            parameters=parameters,
+            func=func,
+        )
+
+    def get_ollama_schemas(self) -> List[Dict[str, Any]]:
+        """Return Ollama-compatible function tool definitions for all registered tools."""
+        return [tool.to_ollama_schema() for tool in self._tools.values()]
+
+    def execute(self, name: str, arguments: Dict[str, Any]) -> str:
+        """Execute a registered tool by name with the given keyword arguments."""
+        tool = self._tools.get(name)
+        if tool is None:
+            raise ToolError(f"Unknown tool: '{name}'")
+        if not isinstance(arguments, dict):
+            raise ToolError(f"Tool arguments for '{name}' must be a JSON object.")
+
+        try:
+            return tool.func(**arguments)
+        except TypeError as exc:
+            raise ToolError(f"Invalid arguments for tool '{name}': {exc}") from exc
+
+
+def build_default_tool_registry(workspace_root: Path) -> ToolRegistry:
+    """Build a ToolRegistry pre-populated with sandboxed workspace file tools."""
+    file_tools = WorkspaceFileTools(workspace_root=workspace_root)
+    registry = ToolRegistry()
+
+    registry.register(
+        name="list_files",
+        description="List non-hidden files and directories inside the workspace.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "subdir": {
+                    "type": "string",
+                    "description": "Relative subdirectory path within the workspace (default '.').",
+                }
+            },
+            "required": [],
+        },
+        func=file_tools.list_files,
+    )
+
+    registry.register(
+        name="read_file",
+        description="Read the UTF-8 text contents of a file inside the workspace.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Relative path to the file inside the workspace.",
+                }
+            },
+            "required": ["path"],
+        },
+        func=file_tools.read_file,
+    )
+
+    return registry
