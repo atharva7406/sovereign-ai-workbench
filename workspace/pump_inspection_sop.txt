@@ -1,0 +1,17 @@
+SOP-PUMP-402: Centrifugal Booster Pump Pre-Start Inspection
+Facility: Sector 7 Coolant Loop | Equipment IDs: PMP-701A, PMP-701B
+Revision: 2.4 | Effective Date: 2026-11-01
+
+1. Pre-Inspection Safety
+   - Verify lockout/tagout (LOTO) clearance on breaker MCC-7B before mechanical checks.
+   - Confirm mechanical seal flush valve VLV-704 is open and unobstructed.
+
+2. Operating Pressure & Temperature Thresholds
+   - Suction header pressure (PI-701): 1.8 bar to 3.2 bar (alarm < 1.5 bar).
+   - Discharge pressure (PI-702): 8.5 bar to 11.0 bar (trip >= 12.2 bar).
+   - Bearing housing temperature (TI-703): <= 72 C continuous; shutdown at 85 C.
+   - Vibration RMS (VI-705): <= 3.5 mm/s normal; inspect coupling if > 4.5 mm/s.
+
+3. Inspection Sign-Off
+   - Record baseline readings in the shift log after 10 minutes at steady-state flow.
+   - Escalate any seal weep > 2 drops/min or pressure drift > 0.5 bar to Shift Lead.
