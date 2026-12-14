@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import os
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, Callable, Dict, List, Optional, TypeVar
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from sovereign_workbench.agent.graph import AgentRunner
 from sovereign_workbench.auth.jwt_auth import (
     AuthenticatedUser,
     authenticate_user,
@@ -26,8 +27,12 @@ from sovereign_workbench.models.types import (
     ModelTimeoutError,
 )
 from sovereign_workbench.router.task_router import TaskRouter
+from sovereign_workbench.tools.registry import build_default_tool_registry
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[3] / "config" / "models.json"
+DEFAULT_WORKSPACE_PATH = Path(__file__).resolve().parents[3] / "workspace"
+
+_T = TypeVar("_T")
 
 
 class HealthResponse(BaseModel):
@@ -60,6 +65,23 @@ class ChatResponse(BaseModel):
     user_role: str
 
 
+class AgentRunRequest(BaseModel):
+    prompt: str
+    task_hint: Optional[str] = None
+    max_steps: int = Field(default=5, ge=1, le=10)
+
+
+class AgentRunResponse(BaseModel):
+    answer: str
+    model_used: str
+    task_type: str
+    routing_reason: str
+    steps_taken: int
+    stopped_reason: str
+    tool_trace: List[Dict[str, Any]]
+    user_role: str
+
+
 def _get_max_concurrent_calls() -> int:
     raw = os.environ.get("MAX_CONCURRENT_LLM_CALLS", "2").strip()
     try:
@@ -71,9 +93,42 @@ def _get_max_concurrent_calls() -> int:
     return value
 
 
+async def _run_guarded_llm_call(
+    semaphore: asyncio.Semaphore,
+    fn: Callable[..., _T],
+    *args: Any,
+    **kwargs: Any,
+) -> _T:
+    """Execute a blocking LLM call in a worker thread under the concurrency semaphore."""
+    async with semaphore:
+        try:
+            return await asyncio.to_thread(fn, *args, **kwargs)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc),
+            ) from exc
+        except ModelServiceUnavailableError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
+        except ModelTimeoutError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail=str(exc),
+            ) from exc
+        except ModelResponseError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=str(exc),
+            ) from exc
+
+
 def create_app(
     config: Optional[ModelsConfig] = None,
     adapter: Optional[ModelAdapter] = None,
+    workspace_root: Optional[Path] = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     if config is None:
@@ -90,13 +145,24 @@ def create_app(
     else:
         model_adapter = adapter
 
+    resolved_workspace = Path(
+        workspace_root or os.environ.get("WORKSPACE_ROOT") or DEFAULT_WORKSPACE_PATH
+    )
     router = TaskRouter(loaded_config)
+    tool_registry = build_default_tool_registry(resolved_workspace)
+    agent_runner = AgentRunner(
+        config=loaded_config,
+        adapter=model_adapter,
+        router=router,
+        tool_registry=tool_registry,
+    )
     semaphore = asyncio.Semaphore(_get_max_concurrent_calls())
 
     application = FastAPI(title="Sovereign AI Workbench", version="0.1.0")
     application.state.config = loaded_config
     application.state.router = router
     application.state.adapter = model_adapter
+    application.state.agent_runner = agent_runner
     application.state.llm_semaphore = semaphore
 
     @application.get("/health", response_model=HealthResponse)
@@ -139,35 +205,46 @@ def create_app(
             ) from exc
 
         messages = [ChatMessage(role="user", content=payload.prompt)]
-
-        async with llm_semaphore:
-            try:
-                model_response = await asyncio.to_thread(
-                    active_adapter.generate,
-                    messages,
-                    decision.model_name,
-                )
-            except ModelServiceUnavailableError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail=str(exc),
-                ) from exc
-            except ModelTimeoutError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-                    detail=str(exc),
-                ) from exc
-            except ModelResponseError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_502_BAD_GATEWAY,
-                    detail=str(exc),
-                ) from exc
+        model_response = await _run_guarded_llm_call(
+            llm_semaphore,
+            active_adapter.generate,
+            messages,
+            decision.model_name,
+        )
 
         return ChatResponse(
             response=model_response.content,
             model_used=decision.model_name,
             task_type=decision.task_type,
             routing_reason=decision.reason,
+            user_role=current_user.role,
+        )
+
+    @application.post("/agent/run", response_model=AgentRunResponse)
+    async def agent_run(
+        payload: AgentRunRequest,
+        request: Request,
+        current_user: AuthenticatedUser = Depends(get_current_user),
+    ) -> AgentRunResponse:
+        runner: AgentRunner = request.app.state.agent_runner
+        llm_semaphore: asyncio.Semaphore = request.app.state.llm_semaphore
+
+        result = await _run_guarded_llm_call(
+            llm_semaphore,
+            runner.run,
+            payload.prompt,
+            task_hint=payload.task_hint,
+            max_steps=payload.max_steps,
+        )
+
+        return AgentRunResponse(
+            answer=result.answer,
+            model_used=result.model_used,
+            task_type=result.task_type,
+            routing_reason=result.routing_reason,
+            steps_taken=result.steps_taken,
+            stopped_reason=result.stopped_reason,
+            tool_trace=result.tool_trace,
             user_role=current_user.role,
         )
 
