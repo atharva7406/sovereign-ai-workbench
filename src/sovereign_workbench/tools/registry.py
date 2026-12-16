@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 
 from sovereign_workbench.tools.file_tools import ToolError, WorkspaceFileTools
+
+if TYPE_CHECKING:
+    from sovereign_workbench.policy.policy_engine import PolicyEngine
+    from sovereign_workbench.sandbox.code_sandbox import DockerCodeSandbox
 
 
 @dataclass(frozen=True)
@@ -54,8 +58,18 @@ class ToolRegistry:
         """Return Ollama-compatible function tool definitions for all registered tools."""
         return [tool.to_ollama_schema() for tool in self._tools.values()]
 
-    def execute(self, name: str, arguments: Dict[str, Any]) -> str:
+    def execute(
+        self,
+        name: str,
+        arguments: Dict[str, Any],
+        *,
+        role: Optional[str] = None,
+        policy_engine: Optional[PolicyEngine] = None,
+    ) -> str:
         """Execute a registered tool by name with the given keyword arguments."""
+        if policy_engine is not None:
+            policy_engine.authorize_tool(role or "", name)
+
         tool = self._tools.get(name)
         if tool is None:
             raise ToolError(f"Unknown tool: '{name}'")
@@ -68,7 +82,10 @@ class ToolRegistry:
             raise ToolError(f"Invalid arguments for tool '{name}': {exc}") from exc
 
 
-def build_default_tool_registry(workspace_root: Path) -> ToolRegistry:
+def build_default_tool_registry(
+    workspace_root: Path,
+    code_sandbox: Optional[DockerCodeSandbox] = None,
+) -> ToolRegistry:
     """Build a ToolRegistry pre-populated with sandboxed workspace file tools."""
     file_tools = WorkspaceFileTools(workspace_root=workspace_root)
     registry = ToolRegistry()
@@ -104,5 +121,22 @@ def build_default_tool_registry(workspace_root: Path) -> ToolRegistry:
         },
         func=file_tools.read_file,
     )
+
+    if code_sandbox is not None:
+        registry.register(
+            name="run_python",
+            description="Execute a short Python 3 script inside an isolated, network-disabled sandbox.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "Python 3 source code to execute.",
+                    }
+                },
+                "required": ["code"],
+            },
+            func=code_sandbox.execute_as_tool,
+        )
 
     return registry

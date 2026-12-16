@@ -13,6 +13,10 @@ services:
       - OLLAMA_BASE_URL=http://ollama:11434
       - MODELS_CONFIG_PATH=/app/config/models.json
       - WORKSPACE_ROOT=/app/workspace
+      - POLICY_CONFIG_PATH=/app/config/policies.json
+      - SANDBOX_IMAGE=${SANDBOX_IMAGE:-python:3.12-slim}
+      - SANDBOX_TIMEOUT_SECONDS=${SANDBOX_TIMEOUT_SECONDS:-10}
+      - SANDBOX_MEMORY_LIMIT=${SANDBOX_MEMORY_LIMIT:-256m}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-only-insecure-jwt-secret-change-in-production}
       - MAX_CONCURRENT_LLM_CALLS=${MAX_CONCURRENT_LLM_CALLS:-2}
     volumes:

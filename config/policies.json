@@ -1,0 +1,16 @@
+{
+  "default_policy": {
+    "allowed_tools": [],
+    "max_agent_steps": 1
+  },
+  "roles": {
+    "analyst": {
+      "allowed_tools": ["list_files", "read_file"],
+      "max_agent_steps": 5
+    },
+    "admin": {
+      "allowed_tools": ["list_files", "read_file", "run_python"],
+      "max_agent_steps": 8
+    }
+  }
+}
