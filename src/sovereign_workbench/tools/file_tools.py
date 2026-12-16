@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List
+from typing import TYPE_CHECKING, List, Optional
+
+if TYPE_CHECKING:
+    from sovereign_workbench.policy.policy_engine import PolicyEngine
 
 
 class ToolError(Exception):
@@ -63,7 +66,13 @@ class WorkspaceFileTools:
 
         return "\n".join(entries)
 
-    def read_file(self, path: str) -> str:
+    def read_file(
+        self,
+        path: str,
+        *,
+        role: Optional[str] = None,
+        policy_engine: Optional[PolicyEngine] = None,
+    ) -> str:
         """Read a UTF-8 text file inside the workspace up to max_read_bytes."""
         target_file = _resolve_safe_path(self.workspace_root, path)
         if not target_file.is_file():
@@ -77,6 +86,20 @@ class WorkspaceFileTools:
 
         raw_bytes = target_file.read_bytes()
         try:
-            return raw_bytes.decode("utf-8")
+            text = raw_bytes.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise ToolError(f"File '{path}' is binary or not valid UTF-8 text.") from exc
+
+        if policy_engine is not None:
+            from sovereign_workbench.retrieval.markdown_docs import parse_frontmatter
+
+            metadata, _ = parse_frontmatter(text)
+            raw_tags = metadata.get("tags")
+            tags = (
+                [str(t).strip() for t in raw_tags if str(t).strip()]
+                if isinstance(raw_tags, list)
+                else ([str(raw_tags).strip()] if isinstance(raw_tags, str) and raw_tags.strip() else [])
+            )
+            policy_engine.authorize_document_tags(role or "", tags, doc_path=path)
+
+        return text

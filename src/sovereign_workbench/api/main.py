@@ -27,6 +27,7 @@ from sovereign_workbench.models.types import (
     ModelTimeoutError,
 )
 from sovereign_workbench.policy.policy_engine import PolicyEngine
+from sovereign_workbench.retrieval.fts_index import WorkspaceKnowledgeIndex
 from sovereign_workbench.router.task_router import TaskRouter
 from sovereign_workbench.sandbox.code_sandbox import DockerCodeSandbox
 from sovereign_workbench.tools.registry import build_default_tool_registry
@@ -164,8 +165,13 @@ def create_app(
         timeout_seconds=int(os.environ.get("SANDBOX_TIMEOUT_SECONDS", "10")),
         memory_limit=os.environ.get("SANDBOX_MEMORY_LIMIT", "256m"),
     )
+    knowledge_index = WorkspaceKnowledgeIndex(resolved_workspace)
     router = TaskRouter(loaded_config)
-    tool_registry = build_default_tool_registry(resolved_workspace, code_sandbox=resolved_sandbox)
+    tool_registry = build_default_tool_registry(
+        resolved_workspace,
+        code_sandbox=resolved_sandbox,
+        knowledge_index=knowledge_index,
+    )
     agent_runner = AgentRunner(
         config=loaded_config,
         adapter=model_adapter,
