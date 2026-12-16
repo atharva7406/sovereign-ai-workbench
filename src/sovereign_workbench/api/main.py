@@ -26,10 +26,12 @@ from sovereign_workbench.models.types import (
     ModelServiceUnavailableError,
     ModelTimeoutError,
 )
+from sovereign_workbench.policy.policy_engine import PolicyEngine
 from sovereign_workbench.router.task_router import TaskRouter
 from sovereign_workbench.tools.registry import build_default_tool_registry
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[3] / "config" / "models.json"
+DEFAULT_POLICY_PATH = Path(__file__).resolve().parents[3] / "config" / "policies.json"
 DEFAULT_WORKSPACE_PATH = Path(__file__).resolve().parents[3] / "workspace"
 
 _T = TypeVar("_T")
@@ -129,6 +131,7 @@ def create_app(
     config: Optional[ModelsConfig] = None,
     adapter: Optional[ModelAdapter] = None,
     workspace_root: Optional[Path] = None,
+    policy_engine: Optional[PolicyEngine] = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     if config is None:
@@ -136,6 +139,12 @@ def create_app(
         loaded_config = ModelsConfig.from_file(cfg_path)
     else:
         loaded_config = config
+
+    if policy_engine is None:
+        policy_path = Path(os.environ.get("POLICY_CONFIG_PATH") or DEFAULT_POLICY_PATH)
+        loaded_policy_engine = PolicyEngine.from_file(policy_path)
+    else:
+        loaded_policy_engine = policy_engine
 
     if adapter is None:
         ollama_cfg = loaded_config.providers.get("ollama")
@@ -155,6 +164,7 @@ def create_app(
         adapter=model_adapter,
         router=router,
         tool_registry=tool_registry,
+        policy_engine=loaded_policy_engine,
     )
     semaphore = asyncio.Semaphore(_get_max_concurrent_calls())
 
@@ -235,6 +245,7 @@ def create_app(
             payload.prompt,
             task_hint=payload.task_hint,
             max_steps=payload.max_steps,
+            user_role=current_user.role,
         )
 
         return AgentRunResponse(

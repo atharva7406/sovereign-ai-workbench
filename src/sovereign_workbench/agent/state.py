@@ -12,6 +12,7 @@ class AgentState(TypedDict):
 
     messages: List[ChatMessage]
     model_name: str
+    user_role: str
     steps: int
     max_steps: int
     tool_trace: List[Dict[str, Any]]

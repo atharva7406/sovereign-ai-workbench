@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 
 from sovereign_workbench.tools.file_tools import ToolError, WorkspaceFileTools
+
+if TYPE_CHECKING:
+    from sovereign_workbench.policy.policy_engine import PolicyEngine
 
 
 @dataclass(frozen=True)
@@ -54,8 +57,18 @@ class ToolRegistry:
         """Return Ollama-compatible function tool definitions for all registered tools."""
         return [tool.to_ollama_schema() for tool in self._tools.values()]
 
-    def execute(self, name: str, arguments: Dict[str, Any]) -> str:
+    def execute(
+        self,
+        name: str,
+        arguments: Dict[str, Any],
+        *,
+        role: Optional[str] = None,
+        policy_engine: Optional[PolicyEngine] = None,
+    ) -> str:
         """Execute a registered tool by name with the given keyword arguments."""
+        if policy_engine is not None:
+            policy_engine.authorize_tool(role or "", name)
+
         tool = self._tools.get(name)
         if tool is None:
             raise ToolError(f"Unknown tool: '{name}'")
