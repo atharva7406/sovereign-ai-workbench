@@ -28,6 +28,7 @@ from sovereign_workbench.models.types import (
 )
 from sovereign_workbench.policy.policy_engine import PolicyEngine
 from sovereign_workbench.router.task_router import TaskRouter
+from sovereign_workbench.sandbox.code_sandbox import DockerCodeSandbox
 from sovereign_workbench.tools.registry import build_default_tool_registry
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[3] / "config" / "models.json"
@@ -132,6 +133,7 @@ def create_app(
     adapter: Optional[ModelAdapter] = None,
     workspace_root: Optional[Path] = None,
     policy_engine: Optional[PolicyEngine] = None,
+    code_sandbox: Optional[DockerCodeSandbox] = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     if config is None:
@@ -157,8 +159,13 @@ def create_app(
     resolved_workspace = Path(
         workspace_root or os.environ.get("WORKSPACE_ROOT") or DEFAULT_WORKSPACE_PATH
     )
+    resolved_sandbox = code_sandbox or DockerCodeSandbox(
+        image=os.environ.get("SANDBOX_IMAGE", "python:3.12-slim"),
+        timeout_seconds=int(os.environ.get("SANDBOX_TIMEOUT_SECONDS", "10")),
+        memory_limit=os.environ.get("SANDBOX_MEMORY_LIMIT", "256m"),
+    )
     router = TaskRouter(loaded_config)
-    tool_registry = build_default_tool_registry(resolved_workspace)
+    tool_registry = build_default_tool_registry(resolved_workspace, code_sandbox=resolved_sandbox)
     agent_runner = AgentRunner(
         config=loaded_config,
         adapter=model_adapter,

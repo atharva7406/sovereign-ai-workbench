@@ -10,6 +10,7 @@ from sovereign_workbench.tools.file_tools import ToolError, WorkspaceFileTools
 
 if TYPE_CHECKING:
     from sovereign_workbench.policy.policy_engine import PolicyEngine
+    from sovereign_workbench.sandbox.code_sandbox import DockerCodeSandbox
 
 
 @dataclass(frozen=True)
@@ -81,7 +82,10 @@ class ToolRegistry:
             raise ToolError(f"Invalid arguments for tool '{name}': {exc}") from exc
 
 
-def build_default_tool_registry(workspace_root: Path) -> ToolRegistry:
+def build_default_tool_registry(
+    workspace_root: Path,
+    code_sandbox: Optional[DockerCodeSandbox] = None,
+) -> ToolRegistry:
     """Build a ToolRegistry pre-populated with sandboxed workspace file tools."""
     file_tools = WorkspaceFileTools(workspace_root=workspace_root)
     registry = ToolRegistry()
@@ -117,5 +121,22 @@ def build_default_tool_registry(workspace_root: Path) -> ToolRegistry:
         },
         func=file_tools.read_file,
     )
+
+    if code_sandbox is not None:
+        registry.register(
+            name="run_python",
+            description="Execute a short Python 3 script inside an isolated, network-disabled sandbox.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "Python 3 source code to execute.",
+                    }
+                },
+                "required": ["code"],
+            },
+            func=code_sandbox.execute_as_tool,
+        )
 
     return registry
