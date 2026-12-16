@@ -1,15 +1,18 @@
 {
   "default_policy": {
     "allowed_tools": [],
+    "denied_doc_tags": ["restricted"],
     "max_agent_steps": 1
   },
   "roles": {
     "analyst": {
-      "allowed_tools": ["list_files", "read_file"],
+      "allowed_tools": ["list_files", "read_file", "search_docs", "read_section"],
+      "denied_doc_tags": ["restricted"],
       "max_agent_steps": 5
     },
     "admin": {
-      "allowed_tools": ["list_files", "read_file", "run_python"],
+      "allowed_tools": ["list_files", "read_file", "search_docs", "read_section", "run_python"],
+      "denied_doc_tags": [],
       "max_agent_steps": 8
     }
   }

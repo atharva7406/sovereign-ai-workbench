@@ -20,6 +20,7 @@ class RolePolicy:
 
     allowed_tools: FrozenSet[str]
     max_agent_steps: int
+    denied_doc_tags: FrozenSet[str] = frozenset()
 
 
 class PolicyEngine:
@@ -31,6 +32,7 @@ class PolicyEngine:
             raw_default,
             fallback_tools=frozenset(),
             fallback_steps=1,
+            fallback_denied_tags=frozenset({"restricted"}),
         )
 
         raw_roles = policies.get("roles", {}) if "roles" in policies else {
@@ -41,6 +43,7 @@ class PolicyEngine:
                 role_cfg,
                 fallback_tools=self._default_policy.allowed_tools,
                 fallback_steps=self._default_policy.max_agent_steps,
+                fallback_denied_tags=self._default_policy.denied_doc_tags,
             )
             for role_name, role_cfg in raw_roles.items()
             if isinstance(role_cfg, dict)
@@ -52,6 +55,7 @@ class PolicyEngine:
         *,
         fallback_tools: FrozenSet[str],
         fallback_steps: int,
+        fallback_denied_tags: FrozenSet[str],
     ) -> RolePolicy:
         raw_tools = cfg.get("allowed_tools")
         allowed_tools = (
@@ -59,9 +63,19 @@ class PolicyEngine:
             if isinstance(raw_tools, list)
             else fallback_tools
         )
+        raw_denied = cfg.get("denied_doc_tags")
+        denied_doc_tags = (
+            frozenset(str(t).strip().lower() for t in raw_denied if str(t).strip())
+            if isinstance(raw_denied, list)
+            else fallback_denied_tags
+        )
         raw_steps = cfg.get("max_agent_steps", fallback_steps)
         max_steps = max(1, int(raw_steps))
-        return RolePolicy(allowed_tools=allowed_tools, max_agent_steps=max_steps)
+        return RolePolicy(
+            allowed_tools=allowed_tools,
+            max_agent_steps=max_steps,
+            denied_doc_tags=denied_doc_tags,
+        )
 
     @classmethod
     def from_file(cls, path: str | Path) -> PolicyEngine:
@@ -84,6 +98,30 @@ class PolicyEngine:
         if tool_name not in policy.allowed_tools:
             raise PolicyViolationError(
                 f"Role '{role}' is not authorized to use tool '{tool_name}'."
+            )
+
+    def is_document_allowed(self, role: str, tags: Sequence[str]) -> bool:
+        """Return True iff none of the document's tags are denied for role."""
+        denied = self._get_policy(role).denied_doc_tags
+        if not denied:
+            return True
+        normalized = {str(t).strip().lower() for t in tags if str(t).strip()}
+        return not bool(normalized & denied)
+
+    def authorize_document_tags(
+        self, role: str, tags: Sequence[str], doc_path: str = ""
+    ) -> None:
+        """Raise PolicyViolationError if any tag in tags is denied for role."""
+        denied = self._get_policy(role).denied_doc_tags
+        if not denied:
+            return
+        normalized = {str(t).strip().lower() for t in tags if str(t).strip()}
+        blocked = sorted(normalized & denied)
+        if blocked:
+            target = doc_path or "document"
+            raise PolicyViolationError(
+                f"Role '{role}' is not authorized to access '{target}' "
+                f"(restricted tags: {', '.join(blocked)})."
             )
 
     def filter_schemas_for_role(
