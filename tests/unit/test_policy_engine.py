@@ -152,5 +152,6 @@ def test_agent_run_endpoint_blocks_forbidden_tool_for_analyst(tmp_path: Path) ->
     assert body["tool_trace"][0]["tool_name"] == "run_python"
     assert body["tool_trace"][0]["status"] == "blocked"
     assert "not authorized" in body["tool_trace"][0]["output"]
-    # Analyst only saw list_files & read_file in offered tool schemas
-    assert adapter.offered_tools[0] == ["list_files", "read_file"]
+    # Analyst only saw analyst-permitted tools in offered tool schemas (never run_python)
+    assert adapter.offered_tools[0] == ["list_files", "read_file", "search_docs", "read_section"]
+    assert "run_python" not in adapter.offered_tools[0]
