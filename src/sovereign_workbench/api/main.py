@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, TypeVar
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
 from sovereign_workbench.agent.graph import AgentRunner
+from sovereign_workbench.audit.audit_logger import AuditLogger
 from sovereign_workbench.auth.jwt_auth import (
     AuthenticatedUser,
     authenticate_user,
@@ -86,6 +88,11 @@ class AgentRunResponse(BaseModel):
     user_role: str
 
 
+class AuditLogsResponse(BaseModel):
+    count: int
+    events: List[Dict[str, Any]]
+
+
 def _get_max_concurrent_calls() -> int:
     raw = os.environ.get("MAX_CONCURRENT_LLM_CALLS", "2").strip()
     try:
@@ -129,12 +136,21 @@ async def _run_guarded_llm_call(
             ) from exc
 
 
+def _safe_record_audit(logger: AuditLogger, **kwargs: Any) -> None:
+    """Record an audit event without letting audit failures break API responses."""
+    try:
+        logger.record_event(**kwargs)
+    except Exception:
+        pass
+
+
 def create_app(
     config: Optional[ModelsConfig] = None,
     adapter: Optional[ModelAdapter] = None,
     workspace_root: Optional[Path] = None,
     policy_engine: Optional[PolicyEngine] = None,
     code_sandbox: Optional[DockerCodeSandbox] = None,
+    audit_logger: Optional[AuditLogger] = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     if config is None:
@@ -179,6 +195,9 @@ def create_app(
         tool_registry=tool_registry,
         policy_engine=loaded_policy_engine,
     )
+    resolved_audit_logger = audit_logger or AuditLogger(
+        os.getenv("AUDIT_DB_PATH", "data/audit.db")
+    )
     semaphore = asyncio.Semaphore(_get_max_concurrent_calls())
 
     application = FastAPI(title="Sovereign AI Workbench", version="0.1.0")
@@ -186,6 +205,7 @@ def create_app(
     application.state.router = router
     application.state.adapter = model_adapter
     application.state.agent_runner = agent_runner
+    application.state.audit_logger = resolved_audit_logger
     application.state.llm_semaphore = semaphore
 
     @application.get("/health", response_model=HealthResponse)
@@ -218,21 +238,55 @@ def create_app(
         task_router: TaskRouter = request.app.state.router
         active_adapter: ModelAdapter = request.app.state.adapter
         llm_semaphore: asyncio.Semaphore = request.app.state.llm_semaphore
+        logger: AuditLogger = request.app.state.audit_logger
+        start = time.perf_counter()
 
+        model_used = ""
+        task_type = ""
         try:
-            decision = task_router.route(payload.prompt, task_hint=payload.task_hint)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=str(exc),
-            ) from exc
+            try:
+                decision = task_router.route(payload.prompt, task_hint=payload.task_hint)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=str(exc),
+                ) from exc
 
-        messages = [ChatMessage(role="user", content=payload.prompt)]
-        model_response = await _run_guarded_llm_call(
-            llm_semaphore,
-            active_adapter.generate,
-            messages,
-            decision.model_name,
+            model_used = decision.model_name
+            task_type = decision.task_type
+            messages = [ChatMessage(role="user", content=payload.prompt)]
+            model_response = await _run_guarded_llm_call(
+                llm_semaphore,
+                active_adapter.generate,
+                messages,
+                decision.model_name,
+            )
+        except HTTPException as exc:
+            _safe_record_audit(
+                logger,
+                username=current_user.username,
+                role=current_user.role,
+                endpoint="/chat",
+                status="error",
+                model_used=model_used,
+                task_type=task_type,
+                steps_taken=0,
+                stopped_reason=f"http_{exc.status_code}",
+                latency_ms=int((time.perf_counter() - start) * 1000),
+            )
+            raise
+
+        _safe_record_audit(
+            logger,
+            username=current_user.username,
+            role=current_user.role,
+            endpoint="/chat",
+            status="ok",
+            model_used=decision.model_name,
+            task_type=decision.task_type,
+            steps_taken=1,
+            stopped_reason="completed",
+            latency_ms=int((time.perf_counter() - start) * 1000),
         )
 
         return ChatResponse(
@@ -251,14 +305,43 @@ def create_app(
     ) -> AgentRunResponse:
         runner: AgentRunner = request.app.state.agent_runner
         llm_semaphore: asyncio.Semaphore = request.app.state.llm_semaphore
+        logger: AuditLogger = request.app.state.audit_logger
+        start = time.perf_counter()
 
-        result = await _run_guarded_llm_call(
-            llm_semaphore,
-            runner.run,
-            payload.prompt,
-            task_hint=payload.task_hint,
-            max_steps=payload.max_steps,
-            user_role=current_user.role,
+        try:
+            result = await _run_guarded_llm_call(
+                llm_semaphore,
+                runner.run,
+                payload.prompt,
+                task_hint=payload.task_hint,
+                max_steps=payload.max_steps,
+                user_role=current_user.role,
+            )
+        except HTTPException as exc:
+            _safe_record_audit(
+                logger,
+                username=current_user.username,
+                role=current_user.role,
+                endpoint="/agent/run",
+                status="error",
+                steps_taken=0,
+                stopped_reason=f"http_{exc.status_code}",
+                latency_ms=int((time.perf_counter() - start) * 1000),
+            )
+            raise
+
+        _safe_record_audit(
+            logger,
+            username=current_user.username,
+            role=current_user.role,
+            endpoint="/agent/run",
+            status="ok",
+            model_used=result.model_used,
+            task_type=result.task_type,
+            steps_taken=result.steps_taken,
+            stopped_reason=result.stopped_reason,
+            tool_trace=result.tool_trace,
+            latency_ms=int((time.perf_counter() - start) * 1000),
         )
 
         return AgentRunResponse(
@@ -271,6 +354,29 @@ def create_app(
             tool_trace=result.tool_trace,
             user_role=current_user.role,
         )
+
+    @application.get("/audit/logs", response_model=AuditLogsResponse)
+    async def audit_logs(
+        request: Request,
+        limit: int = Query(default=50, ge=1, le=200),
+        username: Optional[str] = None,
+        role: Optional[str] = None,
+        only_blocked: bool = False,
+        current_user: AuthenticatedUser = Depends(get_current_user),
+    ) -> AuditLogsResponse:
+        if current_user.role != "admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin role required to access audit logs.",
+            )
+        logger: AuditLogger = request.app.state.audit_logger
+        events = logger.query_events(
+            limit=limit,
+            username=username,
+            role=role,
+            only_blocked=only_blocked,
+        )
+        return AuditLogsResponse(count=len(events), events=events)
 
     return application
 

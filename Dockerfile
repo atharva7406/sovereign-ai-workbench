@@ -13,6 +13,7 @@ COPY src/ ./src/
 COPY config/ ./config/
 
 RUN pip install --no-cache-dir . && \
+    mkdir -p /app/data && \
     chown -R appuser:appuser /app
 
 USER appuser
