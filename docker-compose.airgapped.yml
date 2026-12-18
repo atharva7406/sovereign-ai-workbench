@@ -12,6 +12,9 @@ services:
     ports: !reset []
     networks: !reset
       - sovereign_airgapped
+    environment:
+      - LANGCHAIN_TRACING_V2=false
+      - LANGSMITH_TRACING=false
 
 networks:
   sovereign_airgapped:
