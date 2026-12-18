@@ -2,7 +2,7 @@
 
 On-premise, air-gapped agentic AI workbench for confidential industrial workflows — combining deterministic task routing, a LangGraph tool-calling agent, vectorless SQLite FTS5 knowledge retrieval, deny-by-default RBAC, ephemeral Docker Python sandboxing, and sanitized SQLite audit logging.
 
-**Status:** `74/74 unit tests passing` · `Static air-gap audit passing` · `Offline eval: 100% routing (32/32), 100% RBAC block rate (10/10)`
+**Status:** `75/75 unit tests passing` · `Static + live air-gap audit passing` · `Live DockerCodeSandbox verified` · `Offline eval: 100% routing (32/32), 100% RBAC block rate (10/10)`
 
 ---
 
@@ -67,8 +67,9 @@ flowchart LR
 
 | Category | Status | Scope & Notes |
 | --- | --- | --- |
-| **Unit / Static Verified** | Passing | `pytest tests/unit` (**74 passed** across 12 test files using mocked `ModelAdapter` / fake sandbox runner); `python scripts/verify_airgap.py` (static Compose audit); `python eval/run_eval.py` (deterministic offline benchmark) |
-| **Requires Live Runtime Check** | Not run in this environment (no `docker` CLI / live daemon here) | `python scripts/verify_airgap.py --live` inside running air-gapped Compose; live `DockerCodeSandbox` container execution; `python eval/run_eval.py --live-ollama` p50/p95 latency |
+| **Unit / Static Verified** | Passing | `pytest tests/unit` (**75 passed** across 12 test files using mocked `ModelAdapter` / fake sandbox runner); `python scripts/verify_airgap.py` (static Compose audit); `python eval/run_eval.py` (deterministic offline benchmark) |
+| **Live Runtime Verified** | Passing | `python scripts/verify_airgap.py --live` (`AIR-GAP VERIFICATION PASSED (static + live)`: internal `/health`, `/auth/login`, `/audit/logs` succeed; outbound TCP `1.1.1.1:443` blocked; both containers exclusively on `sovereign_airgapped` with `internal=true` and `"Gateway": ""`); Live `DockerCodeSandbox` smoke test (`print(2 + 2)` -> `exit_code=0`; outbound socket to `1.1.1.1:80` -> `OSError: [Errno 101] Network is unreachable`, `exit_code=1`; `time.sleep(10)` with 3s timeout -> `exit_code=124`, `timed_out=True`, zero leftover containers in `docker ps -a`) |
+| **Optional / Pending Live Runtime Check** | Not yet run | `python eval/run_eval.py --live-ollama` p50/p95 local latency (requires pre-pulling local Ollama models) |
 | **Explicitly Out of Scope** | Not built | Frontend web UI, cloud LLM fallbacks, vector database / embeddings, separate `/var/run/docker.sock` sandbox worker daemon (omitted intentionally to avoid host-root socket exposure) |
 
 ---
@@ -181,7 +182,7 @@ python scripts/verify_airgap.py --live
 │   └── tools/                   # WorkspaceFileTools & ToolRegistry
 ├── tests/
 │   ├── integration/             # Live Ollama integration test
-│   └── unit/                    # 74 unit tests across 12 test modules
+│   └── unit/                    # 75 unit tests across 12 test modules
 ├── workspace/                   # Sample SOPs/runbooks (incl. restricted fixture)
 ├── Dockerfile
 ├── docker-compose.yml
