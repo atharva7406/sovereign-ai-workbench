@@ -3,7 +3,7 @@
 ## Overview
 This document outlines the architecture, rationale, and configuration model for the `ModelAdapter` interface in the **Sovereign AI Workbench**.
 
-The workbench is an on-premise, air-gapped system designed for confidential industrial workflows. The core principle of Milestone 1 is to ensure zero vendor/runtime lock-in to Ollama while maintaining zero external dependencies.
+The workbench is an on-premise, air-gapped system designed for confidential industrial workflows. The core principle of Milestone 1 is to ensure zero vendor/runtime lock-in to Ollama while keeping the adapter layer itself stdlib-only (the full workbench runtime uses `fastapi`, `uvicorn[standard]`, `pydantic`, `pyjwt`, `httpx`, and `langgraph` per `pyproject.toml`, after starting dependency-free in Milestone 1).
 
 ---
 
@@ -14,7 +14,7 @@ Application Layer (Business Logic / Industrial Workflows)
                         │
                         ▼
       [ModelAdapter (ABC Interface)]
-      - generate(messages, model, options, **kwargs) -> ModelResponse
+      - generate(messages, model, *, options=None, tools=None, **kwargs) -> ModelResponse
                         │
          ┌──────────────┴──────────────┐
          ▼                             ▼
@@ -54,7 +54,15 @@ Adding a new provider such as `vLLM` requires two simple steps:
        def __init__(self, base_url: str = "http://localhost:8000"):
            self.base_url = base_url
 
-       def generate(self, messages, model, *, options=None, **kwargs) -> ModelResponse:
+       def generate(
+           self,
+           messages,
+           model,
+           *,
+           options=None,
+           tools=None,
+           **kwargs,
+       ) -> ModelResponse:
            # Communicate with vLLM's /v1/chat/completions endpoint
            ...
    ```
