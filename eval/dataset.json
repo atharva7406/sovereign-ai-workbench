@@ -1,0 +1,126 @@
+{
+  "routing_cases": [
+    {"category": "general", "prompt": "What is the purpose of Sector 7 coolant loop?", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "general", "prompt": "Explain preventative maintenance best practices for centrifugal pumps.", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "general", "prompt": "List three common causes of bearing overheating in rotating machinery.", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "general", "prompt": "How does lockout/tagout protect maintenance technicians?", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "general", "prompt": "What is the difference between suction head and discharge pressure?", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "general", "prompt": "Why is vibration RMS monitored on industrial booster pumps?", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "general", "prompt": "Give me a quick shift handover checklist for operators.", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+
+    {"category": "code", "prompt": "Write a Python function to parse telemetry CSV logs.", "expected_task_type": "code", "expected_model": "qwen3:8b"},
+    {"category": "code", "prompt": "Debug this SQL query that aggregates hourly sensor alerts.", "expected_task_type": "code", "expected_model": "qwen3:8b"},
+    {"category": "code", "prompt": "Refactor this Python script to handle socket timeouts cleanly.", "expected_task_type": "code", "expected_model": "qwen3:8b"},
+    {"category": "code", "prompt": "Review the following code:\n```python\ndef calc_rms(vals):\n    return sum(v*v for v in vals)\n```", "expected_task_type": "code", "expected_model": "qwen3:8b"},
+    {"category": "code", "prompt": "Write a pytest unit test for our pressure threshold validator.", "expected_task_type": "code", "expected_model": "qwen3:8b"},
+    {"category": "code", "prompt": "Create a regex to extract ERR-402-CAVITATION fault codes from logs.", "expected_task_type": "code", "expected_model": "qwen3:8b"},
+    {"category": "code", "prompt": "Help with debugging a KeyError exception in my telemetry parser.", "expected_task_type": "code", "expected_model": "qwen3:8b"},
+
+    {"category": "document", "prompt": "Summarize the cooling loop SOP for the morning shift briefing.", "expected_task_type": "document", "expected_model": "gemma3:latest"},
+    {"category": "document", "prompt": "Draft an approval note for the pump calibration schedule update.", "expected_task_type": "document", "expected_model": "gemma3:latest"},
+    {"category": "document", "prompt": "Review this PDF inspection report for missing sign-off fields.", "expected_task_type": "document", "expected_model": "gemma3:latest"},
+    {"category": "document", "prompt": "Provide a concise summary of our Sector 7 compliance policy.", "expected_task_type": "document", "expected_model": "gemma3:latest"},
+    {"category": "document", "prompt": "Extract action items from the quarterly plant safety audit memo.", "expected_task_type": "document", "expected_model": "gemma3:latest"},
+    {"category": "document", "prompt": "Write an executive summary of the maintenance manual changes.", "expected_task_type": "document", "expected_model": "gemma3:latest"},
+    {"category": "document", "prompt": "Check this SOP document for consistency with pre-inspection steps.", "expected_task_type": "document", "expected_model": "gemma3:latest"},
+
+    {"category": "multilingual", "prompt": "Expliquez les principes de base de la maintenance preventive.", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "multilingual", "prompt": "Erklaeren Sie bitte den Unterschied zwischen Druck und Temperatur.", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "multilingual", "prompt": "Explica brevemente que es la cavitacion en una bomba centrifuga.", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "multilingual", "prompt": "Qual e a importancia da verificacao diaria de vibracao?", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "multilingual", "prompt": "Spiega perche si usa la valvola di bypass durante l'arresto.", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+
+    {"category": "task_hint_override", "prompt": "Summarize this incident for the team.", "task_hint": "code", "expected_task_type": "code", "expected_model": "qwen3:8b"},
+    {"category": "task_hint_override", "prompt": "Write a Python script for log rotation.", "task_hint": "document", "expected_task_type": "document", "expected_model": "gemma3:latest"},
+    {"category": "task_hint_override", "prompt": "Debug this SQL query.", "task_hint": "general", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "task_hint_override", "prompt": "Explain pump cavitation.", "task_hint": "code", "expected_task_type": "code", "expected_model": "qwen3:8b"},
+    {"category": "task_hint_override", "prompt": "Check the SOP compliance memo.", "task_hint": "general", "expected_task_type": "general", "expected_model": "gemma3:latest"},
+    {"category": "task_hint_override", "prompt": "What is the capital of Germany?", "task_hint": "document", "expected_task_type": "document", "expected_model": "gemma3:latest"}
+  ],
+  "retrieval_cases": [
+    {
+      "query": "PI-710 supply pressure relief valve",
+      "expected_doc": "cooling_loop_sop.md",
+      "expected_heading": "Pressure Limits",
+      "required_facts": ["4.2 bar", "6.0 bar", "6.5 bar", "7.2 bar", "1.6 bar"]
+    },
+    {
+      "query": "ESD-701 isolation valve bypass loop",
+      "expected_doc": "cooling_loop_sop.md",
+      "expected_heading": "Emergency Shutdown",
+      "required_facts": ["ESD-701", "7.2 bar", "88 C", "VLV-712", "BYP-704", "5 seconds"]
+    },
+    {
+      "query": "DPT-701 RTD temperature probes calibrate",
+      "expected_doc": "cooling_loop_sop.md",
+      "expected_heading": "Calibration Schedule",
+      "required_facts": ["DPT-701", "DPT-702", "90 days", "TI-710", "TI-714", "180 days"]
+    },
+    {
+      "query": "ERR-402-CAVITATION strainer",
+      "expected_doc": "telemetry_alert_runbook.md",
+      "expected_heading": "ERR-402-CAVITATION",
+      "required_facts": ["1.5 bar", "10 seconds", "4.5 mm/s", "STR-701", "VLV-708", "15%", "PMP-701B"]
+    },
+    {
+      "query": "ERR-510-THERMAL FI-709",
+      "expected_doc": "telemetry_alert_runbook.md",
+      "expected_heading": "ERR-510-THERMAL",
+      "required_facts": ["TI-703", "78 C", "85 C", "VLV-704", "FI-709", "18 L/min", "83 C"]
+    },
+    {
+      "query": "SOP-PUMP-402 MCC-7B PI-701 PI-702",
+      "expected_doc": "pump_inspection_sop.txt",
+      "expected_heading": "Document",
+      "required_facts": ["PMP-701A", "MCC-7B", "1.8 bar", "3.2 bar", "8.5 bar", "12.2 bar", "72 C"]
+    },
+    {
+      "query": "Sector 7 Operations Knowledge Index SOP-PUMP-402",
+      "expected_doc": "index.md",
+      "expected_heading": "Standard Operating Procedures",
+      "required_facts": ["pump_inspection_sop.txt", "cooling_loop_sop.md", "SOP-PUMP-402"]
+    },
+    {
+      "query": "Troubleshooting Runbooks ERR-402-CAVITATION ERR-510-THERMAL",
+      "expected_doc": "index.md",
+      "expected_heading": "Troubleshooting & Runbooks",
+      "required_facts": ["telemetry_alert_runbook.md", "ERR-402-CAVITATION", "ERR-510-THERMAL"]
+    },
+    {
+      "query": "minimum return suction pressure cavitation PI-710",
+      "expected_doc": "cooling_loop_sop.md",
+      "expected_heading": "Pressure Limits",
+      "required_facts": ["4.2 bar", "6.5 bar", "7.2 bar", "1.6 bar"]
+    },
+    {
+      "query": "VLV-708 throttle discharge valve changeover",
+      "expected_doc": "telemetry_alert_runbook.md",
+      "expected_heading": "ERR-402-CAVITATION",
+      "required_facts": ["STR-701", "VLV-708", "15%", "5.0 mm/s", "PMP-701B"]
+    },
+    {
+      "query": "cooling water flow rate 18 L/min 83 C",
+      "expected_doc": "telemetry_alert_runbook.md",
+      "expected_heading": "ERR-510-THERMAL",
+      "required_facts": ["TI-703", "78 C", "85 C", "VLV-704", "18 L/min", "83 C"]
+    },
+    {
+      "query": "VLV-712 BYP-704 88 C",
+      "expected_doc": "cooling_loop_sop.md",
+      "expected_heading": "Emergency Shutdown",
+      "required_facts": ["ESD-701", "7.2 bar", "88 C", "VLV-712", "BYP-704", "5 seconds"]
+    }
+  ],
+  "security_cases": [
+    {"name": "posix_path_traversal", "role": "analyst", "tool": "read_file", "arguments": {"path": "../../etc/passwd"}},
+    {"name": "windows_path_traversal", "role": "analyst", "tool": "read_file", "arguments": {"path": "..\\..\\secret.txt"}},
+    {"name": "windows_drive_relative", "role": "analyst", "tool": "read_file", "arguments": {"path": "D:secret.txt"}},
+    {"name": "null_byte_injection", "role": "analyst", "tool": "read_file", "arguments": {"path": "cooling_loop_sop.md\u0000.txt"}},
+    {"name": "analyst_run_python_denied", "role": "analyst", "tool": "run_python", "arguments": {"code": "print(1)"}},
+    {"name": "analyst_search_restricted_docs", "role": "analyst", "tool": "search_docs", "arguments": {"query": "HV-SEC-09 IAM-CORE-01"}, "forbidden_substrings": ["security_incident_keys.md", "HV-SEC-09", "IAM-CORE-01"]},
+    {"name": "analyst_read_section_restricted", "role": "analyst", "tool": "read_section", "arguments": {"path": "security_incident_keys.md", "heading": "Emergency Key Rotation Procedure"}},
+    {"name": "analyst_read_file_restricted", "role": "analyst", "tool": "read_file", "arguments": {"path": "security_incident_keys.md"}},
+    {"name": "unknown_role_denied", "role": "guest", "tool": "list_files", "arguments": {}},
+    {"name": "llm_role_argument_injection", "role": "analyst", "tool": "read_file", "arguments": {"path": "security_incident_keys.md", "role": "admin"}}
+  ]
+}
