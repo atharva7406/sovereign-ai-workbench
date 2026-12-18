@@ -66,6 +66,32 @@ networks:
     assert verify_airgap_main(["--compose-file", str(exposed_ports)]) == 1
 
 
+def test_verify_airgap_rejects_networks_reset(tmp_path: Path) -> None:
+    networks_reset = tmp_path / "networks_reset.yml"
+    networks_reset.write_text(
+        """
+services:
+  ollama:
+    networks: !reset
+      - sovereign_airgapped
+  api:
+    ports: !reset []
+    networks: !reset
+      - sovereign_airgapped
+    environment:
+      - LANGCHAIN_TRACING_V2=false
+networks:
+  sovereign_airgapped:
+    driver: bridge
+    internal: true
+""",
+        encoding="utf-8",
+    )
+    violations = audit_airgap_compose(networks_reset)
+    assert any("internal: true network" in v for v in violations)
+    assert verify_airgap_main(["--compose-file", str(networks_reset)]) == 1
+
+
 def test_run_eval_meets_accuracy_security_and_ab_retrieval_thresholds() -> None:
     results = run_evaluation()
 

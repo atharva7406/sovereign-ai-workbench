@@ -21,12 +21,14 @@ def _load_compose_yaml(path: Path) -> Dict[str, Any]:
         class _ComposeLoader(yaml.SafeLoader):
             pass
 
-        def _construct_reset(loader: yaml.SafeLoader, node: yaml.Node) -> Any:
+        def _construct_reset(loader: yaml.SafeLoader, node: yaml.Node) -> None:
             if isinstance(node, yaml.SequenceNode):
-                return loader.construct_sequence(node)
-            if isinstance(node, yaml.MappingNode):
-                return loader.construct_mapping(node)
-            return loader.construct_scalar(node)
+                loader.construct_sequence(node)
+            elif isinstance(node, yaml.MappingNode):
+                loader.construct_mapping(node)
+            else:
+                loader.construct_scalar(node)
+            return None
 
         _ComposeLoader.add_constructor("!reset", _construct_reset)
         data = yaml.load(text, Loader=_ComposeLoader)
@@ -40,11 +42,13 @@ def _parse_compose_fallback(text: str) -> Dict[str, Any]:
     has_internal = "internal: true" in text
     ports_cleared = "ports: !reset []" in text or "ports: []" in text
     tracing_disabled = "LANGCHAIN_TRACING_V2=false" in text
+    has_network_reset = "networks: !reset" in text
     return {
         "_fallback": True,
         "_has_internal": has_internal,
         "_ports_cleared": ports_cleared,
         "_tracing_disabled": tracing_disabled,
+        "_has_network_reset": has_network_reset,
     }
 
 
@@ -71,6 +75,8 @@ def audit_airgap_compose(compose_path: Path) -> List[str]:
             violations.append("API service does not clear published host ports.")
         if not data.get("_tracing_disabled"):
             violations.append("API service does not set LANGCHAIN_TRACING_V2=false.")
+        if data.get("_has_network_reset"):
+            violations.append("Services must not use 'networks: !reset' (clears network attachment).")
         return violations
 
     violations = []
@@ -87,7 +93,7 @@ def audit_airgap_compose(compose_path: Path) -> List[str]:
     api_svc = services.get("api") or {}
     ollama_svc = services.get("ollama") or {}
 
-    if "ports" not in api_svc or api_svc.get("ports") != []:
+    if "ports" not in api_svc or api_svc.get("ports") not in ([], None):
         violations.append("Service 'api' must explicitly clear host ports (ports: !reset [] or []).")
 
     for svc_name, svc_cfg in (("api", api_svc), ("ollama", ollama_svc)):
